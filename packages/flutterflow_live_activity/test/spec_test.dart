@@ -18,7 +18,7 @@ void main() {
         },
         {
           LiveActivitySurface.lockScreen: (371, 160),
-          LiveActivitySurface.islandExpanded: (371, 122),
+          LiveActivitySurface.islandExpanded: (334, 110),
           LiveActivitySurface.islandCompactLeading: (52, 36),
           LiveActivitySurface.islandCompactTrailing: (52, 36),
           LiveActivitySurface.islandMinimal: (36, 36),
