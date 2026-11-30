@@ -130,14 +130,14 @@ final files = generateHomeWidgetFiles(app); // path -> content
 
 ## Versions
 
-Tags are releases (`v0.3.0`). Depend on a tag:
+Tags are releases (`v0.4.0`). Depend on a tag:
 
 ```yaml
 dependencies:
   flutterflow_home_widget:
     git:
       url: https://github.com/FlutterFlow/flutterflow_home_widget.git
-      ref: v0.3.0
+      ref: v0.4.0
 ```
 
 The Live Activity package ships in the same tag:
@@ -148,7 +148,7 @@ dependencies:
     git:
       url: https://github.com/FlutterFlow/flutterflow_home_widget.git
       path: packages/flutterflow_live_activity
-      ref: v0.3.0
+      ref: v0.4.0
 ```
 
 Use the same tag for both packages. Use `flutterflow_native_layout` through

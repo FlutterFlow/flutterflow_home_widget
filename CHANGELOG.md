@@ -1,5 +1,13 @@
-## Unreleased
+## 0.4.0
 
+- `flutterflow_native_layout` and `flutterflow_live_activity` are 0.4.0,
+  released with this package.
+- `flutterflow_live_activity`: a card started while another of the app's
+  cards is running is shown. The Lock Screen and the Dynamic Island show the
+  card with the highest relevance score, and every card started with the
+  default 0, so a later card was ranked behind the earlier one and never
+  drew. Start now scores a card with the time it started; update and end
+  keep its score.
 - `flutterflow_live_activity apply` removes the files it generated for
   activities that are no longer in the spec. It records every file it writes,
   with a SHA-256, in `.flutterflow_live_activity_manifest.json` in the app,
