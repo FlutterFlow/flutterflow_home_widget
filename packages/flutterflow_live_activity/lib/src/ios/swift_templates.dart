@@ -359,9 +359,11 @@ ${before('$kLiveActivityImageStartWaitSeconds', '// Start waits a moment for its
         do {
           _ = try Activity.request(
             attributes: attributes,
-            // The Lock Screen and the island show one card of an app at a time,
-            // the one with the highest relevance. A card that starts later
-            // outranks the earlier ones, so a card never starts unseen.
+            // relevanceScore orders an app's cards on the Lock Screen and picks
+            // the island's card. With every card at the default 0, a card
+            // started while another ran never drew (seen on the iOS 26.5
+            // simulator's Lock Screen). A card that starts later outranks
+            // the earlier ones, so a card never starts unseen.
             content: ActivityContent(
               state: .init(values: values), staleDate: nil,
               relevanceScore: Date().timeIntervalSince1970),

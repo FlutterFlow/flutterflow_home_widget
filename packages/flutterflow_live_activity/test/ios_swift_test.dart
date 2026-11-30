@@ -85,8 +85,8 @@ void main() {
 
   group('plugin', () {
     test('a started card outranks the running ones; updates keep the rank', () {
-      // The Lock Screen shows one card of an app at a time, the highest
-      // relevance (default 0, a tie keeps the older card).
+      // relevanceScore orders the cards on the Lock Screen and picks the
+      // island's card (default 0, a tie keeps the older card).
       expect(
         pluginSwift,
         contains(
