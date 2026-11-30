@@ -171,14 +171,6 @@ void main() {
           'bound.height * fit.scale / height)',
         ),
       );
-      expect(
-        card,
-        contains(
-          '    let fit = FFPictureFit(scale: displayScale, bound: bound, '
-          'width: width, height: height)\n'
-          '    let key = Key(path: path, fit: fit)',
-        ),
-      );
       // Both image views read it.
       for (final view in [card, kNativeLayoutSwiftValueImage]) {
         expect(
@@ -215,6 +207,48 @@ void main() {
           'width: width, height: height)',
         ),
       );
+    });
+
+    test('a shrunk picture is cached by picture, scale, bound and frame', () {
+      final blocks = nativeLayoutSwiftBuildingBlocks('Widgets');
+      expect(
+        blocks,
+        contains(
+          'struct FFPictureFit: Hashable {\n'
+          '  let scale: CGFloat\n'
+          '  let bound: FFPictureBound\n'
+          '  let width: CGFloat?\n'
+          '  let height: CGFloat?\n'
+          '}',
+        ),
+      );
+      const fit =
+          '    let fit = FFPictureFit(scale: displayScale, bound: bound, '
+          'width: width, height: height)\n';
+      // An asset by its path.
+      expect(blocks, contains('$fit    let key = Key(path: path, fit: fit)'));
+      // A value's picture by its identity, only ever for that very picture
+      // (a new picture may take a freed one's address), a bounded few.
+      const value = kNativeLayoutSwiftValueImage;
+      expect(
+        value,
+        contains(
+          '$fit    let key = Key(image: ObjectIdentifier(image), fit: fit)',
+        ),
+      );
+      expect(value, contains('    weak var source: UIImage?'));
+      expect(
+        value,
+        contains(
+          'if let shrunk = Self.cache[key], shrunk.source === image '
+          '{ return shrunk.picture }',
+        ),
+      );
+      expect(
+        value,
+        contains('if Self.cache.count >= 16 { Self.cache.removeAll() }'),
+      );
+      expect(value, contains('if let image = image.map({ drawable(\$0) }) {'));
     });
   });
 

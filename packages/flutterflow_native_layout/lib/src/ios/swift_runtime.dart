@@ -514,8 +514,9 @@ struct FFCountdownText: View {
 /// its fallback asset, else a neutral block. Needs `ffDrawable`,
 /// `FFAssetImage` and `FFColor`.
 ///
-/// The host's picture is shrunk like an asset before it is drawn: the
-/// archiver refuses a picture larger than the surface.
+/// The host's picture is shrunk like an asset before it is drawn (the
+/// archiver refuses a picture larger than the surface), once per picture,
+/// screen scale, surface bound and frame.
 const kNativeLayoutSwiftValueImage = r'''
 /// The picture of an Image value. [image] is the picture the host loaded
 /// for it; without one the [fallback] asset is drawn, and without that a
@@ -533,9 +534,39 @@ struct FFValueImage: View {
   @Environment(\.displayScale) private var displayScale
   @Environment(\.ffPictureBound) private var bound
 
-  var body: some View {
+  private struct Key: Hashable {
+    let image: ObjectIdentifier
+    let fit: FFPictureFit
+  }
+
+  /// A shrunk picture and the picture it came from. A freed picture's
+  /// address may be taken by a new one, so an entry only serves the very
+  /// picture it was made from.
+  private final class Shrunk {
+    weak var source: UIImage?
+    let picture: UIImage
+
+    init(_ source: UIImage, _ picture: UIImage) {
+      self.source = source
+      self.picture = picture
+    }
+  }
+
+  private static var cache: [Key: Shrunk] = [:]
+
+  private func drawable(_ image: UIImage) -> UIImage {
     let fit = FFPictureFit(scale: displayScale, bound: bound, width: width, height: height)
-    if let image = image.map({ ffDrawable($0, fit) }) {
+    let key = Key(image: ObjectIdentifier(image), fit: fit)
+    if let shrunk = Self.cache[key], shrunk.source === image { return shrunk.picture }
+    let picture = ffDrawable(image, fit)
+    // A card shows a few pictures, on up to five surfaces.
+    if Self.cache.count >= 16 { Self.cache.removeAll() }
+    Self.cache[key] = Shrunk(image, picture)
+    return picture
+  }
+
+  var body: some View {
+    if let image = image.map({ drawable($0) }) {
       if let mode = contentMode {
         Image(uiImage: image).resizable().aspectRatio(contentMode: mode)
       } else {
