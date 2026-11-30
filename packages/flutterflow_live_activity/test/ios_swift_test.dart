@@ -89,15 +89,18 @@ void main() {
       // relevance (default 0, a tie keeps the older card).
       expect(
         pluginSwift,
-        contains(RegExp(
-          r'Activity\.request\((?:(?!pushType).)*relevanceScore: Date\(\)\.timeIntervalSince1970',
-          dotAll: true,
-        )),
+        contains(
+          RegExp(
+            r'Activity\.request\((?:(?!pushType).)*relevanceScore: Date\(\)\.timeIntervalSince1970',
+            dotAll: true,
+          ),
+        ),
       );
       expect(pluginSwift, isNot(contains('staleDate: nil)')));
       expect(
-        'relevanceScore: activity.content.relevanceScore'
-            .allMatches(pluginSwift),
+        'relevanceScore: activity.content.relevanceScore'.allMatches(
+          pluginSwift,
+        ),
         hasLength(2),
       );
     });
