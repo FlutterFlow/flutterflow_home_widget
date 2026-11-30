@@ -11,6 +11,9 @@
   `applyLiveActivities` takes an `onRemoved` callback and
   `addLiveActivityTarget` takes `removedFiles` and `keptFiles`.
   `flutterflow_live_activity` depends on `crypto`.
+- `homeWidgetAppFromJson` reads the spec with the shared JSON reader of
+  `flutterflow_native_layout`, as the Live Activity package does. Errors,
+  their paths and the generated files are unchanged.
 
 ## 0.3.0
 
