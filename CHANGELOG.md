@@ -30,8 +30,11 @@
   just what covers that size (a 24-point image needs 72 pixels at 3x).
   `nativeLayoutSwiftBuildingBlocks` takes a `pictures:` bound
   (`SwiftPictureBound`) for views that set none, and a surface's view sets
-  its own with the `ffPictureBound` environment value; home screen widgets
-  keep the 900 px longest side.
+  its own with the `ffPictureBound` environment value.
+- Home screen widgets keep the 900 px longest side as their bound, but an
+  image node with a fixed size now has its picture shrunk to just what
+  covers that size, as on a card (a 40-point image gets 120 pixels at 3x).
+  Images without a fixed size are drawn as before.
 
 ## 0.3.0
 
