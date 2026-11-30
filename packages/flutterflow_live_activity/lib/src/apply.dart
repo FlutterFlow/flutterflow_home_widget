@@ -80,7 +80,10 @@ List<String> applyLiveActivities(
     ...generateLiveActivityFiles(app),
     ...liveActivityTypedApiFiles(app),
   };
-  final stale = _staleFiles(appDir, generated.keys.toSet(), warn);
+  // Held back until the project checks below pass, so a run that is refused
+  // prints none of them.
+  final staleWarnings = <String>[];
+  final stale = _staleFiles(appDir, generated.keys.toSet(), staleWarnings.add);
   final files = {
     ...generated,
     'pubspec.yaml': _withPluginDependency(read('pubspec.yaml')),
@@ -106,6 +109,7 @@ List<String> applyLiveActivities(
       );
     }
   }
+  staleWarnings.forEach(warn);
   for (final MapEntry(:key, :value) in files.entries) {
     write(key, value);
   }
@@ -192,7 +196,19 @@ bool _isOwned(String path) =>
     !path.contains('\\') &&
     !path.split('/').any((part) => part.isEmpty || part == '.' || part == '..');
 
-String _sha256(List<int> bytes) => sha256.convert(bytes).toString();
+/// The SHA-256 of [bytes] with `\r\n` read as `\n`, so a checkout that
+/// converts line endings (git `autocrlf`) still matches the recorded hash,
+/// and hashes recorded from LF files still match.
+String _sha256(List<int> bytes) {
+  final normalized = <int>[];
+  for (var i = 0; i < bytes.length; i++) {
+    if (bytes[i] == 0x0D && i + 1 < bytes.length && bytes[i + 1] == 0x0A) {
+      continue;
+    }
+    normalized.add(bytes[i]);
+  }
+  return sha256.convert(normalized).toString();
+}
 
 /// The manifest: the hash of every generated file, and of the changed
 /// files still left in place (so they are reported until you remove them).

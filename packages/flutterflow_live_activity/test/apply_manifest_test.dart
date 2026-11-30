@@ -309,6 +309,37 @@ dependencies:
     expect(read('pubspec.yaml'), contains('ff_live_activity'));
   });
 
+  test('a stale file rewritten with CRLF line endings is still removed', () {
+    applyLiveActivities(root, _both);
+    final stale = _paths(_both).difference(_paths(_fixedOnly));
+    final crlf = stale.firstWhere((p) => read(p).contains('\n'));
+    File('$root/$crlf').writeAsStringSync(read(crlf).replaceAll('\n', '\r\n'));
+    expect(read(crlf), contains('\r\n'));
+
+    final warnings = <String>[];
+    applyLiveActivities(root, _fixedOnly, onWarning: warnings.add);
+
+    expect(exists(crlf), isFalse);
+    expect(warnings.where((w) => w.contains('changed since')), isEmpty);
+  });
+
+  test('a run refused for the bundle id prints no stale-file warning', () {
+    applyLiveActivities(root, _both);
+    File('$root/$_cards').writeAsStringSync('// my own card\n');
+    final wrongId = LiveActivityApp(
+      iosBundleId: 'com.other.app',
+      iosDeviceFamily: _fixedOnly.iosDeviceFamily,
+      routes: _fixedOnly.routes,
+      activities: _fixedOnly.activities,
+    );
+    final warnings = <String>[];
+    expect(
+      () => applyLiveActivities(root, wrongId, onWarning: warnings.add),
+      throwsA(isA<LiveActivityProjectException>()),
+    );
+    expect(warnings.where((w) => w.contains('changed since')), isEmpty);
+  });
+
   test('a refused apply writes and deletes nothing', () {
     applyLiveActivities(root, _both);
     final before = snapshot();
