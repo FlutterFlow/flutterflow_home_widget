@@ -34,6 +34,18 @@ String _swiftMap(Map<String, String> map, String indent) =>
         ? '[:]'
         : '[\n${map.entries.map((e) => '$indent  ${swiftString(e.key)}: ${swiftString(e.value)},').join('\n')}\n$indent]';
 
+/// The most a picture may measure on a card: the Lock Screen view is the
+/// largest surface, as wide as the screen less its margins (374 points on a
+/// 402-point iPhone, about 343 on a 375-point one) and at most 160 points
+/// tall; the expanded island is no larger. The system draws a grey
+/// placeholder instead of a picture that is, on either side, 1.2 times that
+/// in pixels or more: iOS 26.5 refused a 900x600 picture with "Max size
+/// exceeded: 1346.4x576" (374 x 160 points, times 3, times 1.2).
+const kLiveActivityPictureBound = SwiftPictureBound.points(
+  width: 343,
+  height: 160,
+);
+
 /// The `LiveActivityCards.swift` of [app]: what the emitted views are built
 /// from, each Custom card's views, and the views that pick a card's surface
 /// by its definition key. Only called when the app has a Custom card.
@@ -243,7 +255,7 @@ $kNativeLayoutSwiftPageUrl
 $kNativeLayoutSwiftValues
 $kNativeLayoutSwiftColor
 $kNativeLayoutSwiftNow
-${nativeLayoutSwiftBuildingBlocks(_target)}${timed ? '\n$kNativeLayoutSwiftTimed' : ''}${valueImages ? '\n$kNativeLayoutSwiftValueImage' : ''}${stages ? '\n$kNativeLayoutSwiftStages' : ''}${images.isEmpty ? '' : '\n$kLiveActivityExtensionImageStoreSwift'}
+${nativeLayoutSwiftBuildingBlocks(_target, pictures: kLiveActivityPictureBound)}${timed ? '\n$kNativeLayoutSwiftTimed' : ''}${valueImages ? '\n$kNativeLayoutSwiftValueImage' : ''}${stages ? '\n$kNativeLayoutSwiftStages' : ''}${images.isEmpty ? '' : '\n$kLiveActivityExtensionImageStoreSwift'}
 // MARK: - Cards
 
 /// The default of each card's values, by definition key: what a value shows

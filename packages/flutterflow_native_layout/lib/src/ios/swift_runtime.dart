@@ -149,15 +149,55 @@ extension EnvironmentValues {
 }
 ''';
 
-/// What layouts are built from: `FFCountdownText`, `FFAssetImage`,
-/// `FFIconText`, `FFRingProgress`, `ffLines`, `FFBarProgress`.
-/// [extensionTarget] is the name of the extension target the code is in.
-/// [countdown] is how `FFCountdownText` is drawn; the views must be written
-/// with the same style. Needs SwiftUI, UIKit and CoreText, and
-/// [kNativeLayoutSwiftNow].
+/// The most a picture may measure on a host's surfaces. WidgetKit archives
+/// a surface's view, and draws a grey placeholder instead of any picture
+/// that is, on either side, 1.2 times the surface's size in pixels or more
+/// (the extension logs `Max size exceeded: WxH; using placeholder
+/// image`). So every picture a view draws is first shrunk to the host's
+/// bound (`ffDrawable`).
+class SwiftPictureBound {
+  /// Each side at most [width] by [height] points, at the screen's scale.
+  const SwiftPictureBound.points({
+    required double this.width,
+    required double this.height,
+  }) : longestPixels = null;
+
+  /// The longest side at most [longestPixels] pixels, whatever the screen.
+  const SwiftPictureBound.pixels(int this.longestPixels)
+    : width = null,
+      height = null;
+
+  final double? width;
+  final double? height;
+  final int? longestPixels;
+
+  /// The Swift factor (at most 1) a picture of `width` by `height` pixels
+  /// is scaled by, on a screen of `scale`.
+  String get _swiftFactor => switch (longestPixels) {
+    final int longest => 'min(1, $longest / max(width, height, 1))',
+    null =>
+      'min(1, ${_points(width!)} * scale / max(width, 1), '
+          '${_points(height!)} * scale / max(height, 1))',
+  };
+
+  static String _points(double value) =>
+      value == value.roundToDouble() ? '${value.toInt()}' : '$value';
+}
+
+/// What a home screen widget keeps a picture to: about a megapixel.
+const kSwiftHomeWidgetPictureBound = SwiftPictureBound.pixels(900);
+
+/// What layouts are built from: `ffDrawable`, `FFCountdownText`,
+/// `FFAssetImage`, `FFIconText`, `FFRingProgress`, `ffLines`,
+/// `FFBarProgress`. [extensionTarget] is the name of the extension target
+/// the code is in. [countdown] is how `FFCountdownText` is drawn; the views
+/// must be written with the same style. [pictures] is the most a picture
+/// may measure on the host's surfaces. Needs SwiftUI, UIKit and CoreText,
+/// and [kNativeLayoutSwiftNow].
 String nativeLayoutSwiftBuildingBlocks(
   String extensionTarget, {
   SwiftCountdownStyle countdown = SwiftCountdownStyle.fitted,
+  SwiftPictureBound pictures = kSwiftHomeWidgetPictureBound,
 }) => '''
 /// The containing app's bundle, two levels above
 /// `<App>.app/PlugIns/$extensionTarget.appex`. An extension may read it.
@@ -172,29 +212,17 @@ struct FFAssetImage: View {
   let path: String
   /// .fit, .fill, or nil to stretch.
   let contentMode: ContentMode?
+  @Environment(\\.displayScale) private var displayScale
 
   private static var cache: [String: UIImage] = [:]
 
   private var image: UIImage? {
-    if let cached = Self.cache[path] { return cached }
+    let key = String(describing: displayScale) + " " + path
+    if let cached = Self.cache[key] { return cached }
     let url = ffAppBundle.appendingPathComponent("Frameworks/App.framework/flutter_assets/" + path)
     guard let image = UIImage(contentsOfFile: url.path) else { return nil }
-    // WidgetKit refuses an image of more than about a megapixel
-    // (ArchivingError.imageTooLarge) and draws the placeholder instead. The
-    // renderer draws at the screen's scale unless told otherwise, so the
-    // size is in pixels and the scale 1.
-    let longest = max(image.size.width * image.scale, image.size.height * image.scale)
-    let factor = min(1, 900 / max(longest, 1))
-    let size = CGSize(
-      width: (image.size.width * image.scale * factor).rounded(),
-      height: (image.size.height * image.scale * factor).rounded()
-    )
-    let format = UIGraphicsImageRendererFormat()
-    format.scale = 1
-    let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-      image.draw(in: CGRect(origin: .zero, size: size))
-    }
-    Self.cache[path] = small
+    let small = ffDrawable(image, scale: displayScale)
+    Self.cache[key] = small
     return small
   }
 
@@ -208,6 +236,24 @@ struct FFAssetImage: View {
     } else {
       Color.clear
     }
+  }
+}
+
+/// [image], shrunk when it is larger than this host's surfaces draw: the
+/// archiver draws a grey placeholder instead of a picture that is, on
+/// either side, 1.2 times its surface's size in pixels or more. [scale] is
+/// the screen's. The renderer draws at the screen's scale unless told
+/// otherwise, so the size is in pixels and the scale 1.
+func ffDrawable(_ image: UIImage, scale: CGFloat) -> UIImage {
+  let width = image.size.width * image.scale
+  let height = image.size.height * image.scale
+  let factor = ${pictures._swiftFactor}
+  guard factor < 1 else { return image }
+  let size = CGSize(width: (width * factor).rounded(.down), height: (height * factor).rounded(.down))
+  let format = UIGraphicsImageRendererFormat()
+  format.scale = 1
+  return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+    image.draw(in: CGRect(origin: .zero, size: size))
   }
 }
 
@@ -408,11 +454,11 @@ struct FFCountdownText: View {
 
 /// `FFValueImage`: the picture of an Image value, which the host loaded and
 /// handed to the layout's view (`images`, see `swiftLayoutViewInit`), else
-/// its fallback asset, else a neutral block. Needs `FFAssetImage` and
-/// `FFColor`.
+/// its fallback asset, else a neutral block. Needs `ffDrawable`,
+/// `FFAssetImage` and `FFColor`.
 ///
-/// The host hands in a picture small enough to draw: an extension refuses
-/// one of about a megapixel and up, so the app shrinks it before storing.
+/// The host's picture is shrunk to the host's bound before it is drawn,
+/// like an asset: the archiver refuses a picture larger than the surface.
 const kNativeLayoutSwiftValueImage = r'''
 /// The picture of an Image value. [image] is the picture the host loaded
 /// for it; without one the [fallback] asset is drawn, and without that a
@@ -423,8 +469,10 @@ struct FFValueImage: View {
   /// .fit, .fill, or nil to stretch.
   let contentMode: ContentMode?
 
+  @Environment(\.displayScale) private var displayScale
+
   var body: some View {
-    if let image = image {
+    if let image = image.map({ ffDrawable($0, scale: displayScale) }) {
       if let mode = contentMode {
         Image(uiImage: image).resizable().aspectRatio(contentMode: mode)
       } else {

@@ -168,6 +168,30 @@ void main() {
       expect(swift, contains('let kFFRouteEncodeTwice = false'));
     });
 
+    test('shrinks every picture to what a card can draw before drawing '
+        'it', () {
+      // iOS draws a grey placeholder for a picture that is, on either side,
+      // 1.2 times the Lock Screen view (374 x 160 points) or more: a 900x600
+      // asset was refused at 3x. Each side is kept to 343 x 160 points.
+      expect(
+        swift,
+        contains(
+          'let factor = min(1, 343 * scale / max(width, 1), '
+          '160 * scale / max(height, 1))',
+        ),
+      );
+      expect(swift, isNot(contains('900 / max(')));
+      // The bundled asset and the picture the app stored both go through it.
+      expect(
+        swift,
+        contains('let small = ffDrawable(image, scale: displayScale)'),
+      );
+      expect(
+        swift,
+        contains(r'image.map({ ffDrawable($0, scale: displayScale) })'),
+      );
+    });
+
     test('carries the iOS defaults, but no image', () {
       expect(swift, contains('"v_title": "Your ride",'));
       expect(swift, contains('"v_driver": "",'));

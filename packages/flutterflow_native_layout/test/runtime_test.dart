@@ -137,6 +137,36 @@ void main() {
 
       expect(without(full), without(fitted));
     });
+
+    test(
+      'every picture is kept to the bound of its host before it is drawn',
+      () {
+        // A home screen widget keeps the longest side to 900 pixels.
+        expect(
+          nativeLayoutSwiftBuildingBlocks('Widgets'),
+          contains('let factor = min(1, 900 / max(width, height, 1))'),
+        );
+        final card = nativeLayoutSwiftBuildingBlocks(
+          'Cards',
+          pictures: const SwiftPictureBound.points(width: 343, height: 160.5),
+        );
+        expect(
+          card,
+          contains(
+            'let factor = min(1, 343 * scale / max(width, 1), '
+            '160.5 * scale / max(height, 1))',
+          ),
+        );
+        expect(
+          card,
+          contains('let small = ffDrawable(image, scale: displayScale)'),
+        );
+        expect(
+          kNativeLayoutSwiftValueImage,
+          contains(r'image.map({ ffDrawable($0, scale: displayScale) })'),
+        );
+      },
+    );
   });
 
   group('Kotlin', () {

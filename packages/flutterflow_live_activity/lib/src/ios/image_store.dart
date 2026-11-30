@@ -33,8 +33,9 @@ const kLiveActivityImageStartWaitSeconds = 2;
 /// Timeout of a picture's download, in seconds.
 const kLiveActivityImageDownloadTimeoutSeconds = 5;
 
-/// The longest side a stored picture may have, in pixels. A Live Activity
-/// does not draw an image of about a megapixel or more.
+/// The longest side a stored picture may have, in pixels, so a picture
+/// stays a small keychain item. The extension shrinks it again to what a
+/// card can draw (`kLiveActivityPictureBound`) before drawing it.
 const kLiveActivityImageMaxPixels = 900;
 
 /// The longest side, in pixels, each Image value's picture is stored at: by
