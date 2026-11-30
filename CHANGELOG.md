@@ -3,6 +3,11 @@
 - `homeWidgetAppFromJson` reads the spec with the shared JSON reader of
   `flutterflow_native_layout`, as the Live Activity package does. Errors,
   their paths and the generated files are unchanged.
+- `flutterflow_live_activity`: the expanded Dynamic Island surface is 334 x
+  110 instead of 371 x 122, what iOS 26.5 shows of a design there. An
+  expanded layout taller than 110 (up to 122) passed validation in 0.3.0 and
+  now fails as taller than its surface. The width only sizes fill and fit
+  images.
 
 ## 0.3.0
 
