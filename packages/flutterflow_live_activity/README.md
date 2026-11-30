@@ -284,7 +284,7 @@ its path. Problems stop `generate` and `apply`:
 - a tap that is a button, or opens a page without a route scheme or a path
   that does not start with `/`;
 - a layout taller than its surface for sure (160 points on the Lock Screen,
-  122 on the expanded island);
+  110 on the expanded island);
 - an Android slot or default that names no value, or a value of the wrong
   type.
 

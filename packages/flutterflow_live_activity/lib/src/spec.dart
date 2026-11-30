@@ -40,8 +40,10 @@ enum LiveActivitySurface {
   /// Island.
   lockScreen('lockScreen', 371, 160),
 
-  /// The expanded Dynamic Island, under the sensor row.
-  islandExpanded('expanded', 371, 122),
+  /// The expanded Dynamic Island, under the sensor row: what iOS shows of a
+  /// design there (measured on iOS 26.5; the island is at most 160 tall,
+  /// the sensor row takes 36.67 and at least 12.67 stays under the design).
+  islandExpanded('expanded', 334, 110),
 
   /// The compact island, left of the sensors.
   islandCompactLeading('compactLeading', 52, 36),
