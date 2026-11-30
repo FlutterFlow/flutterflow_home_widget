@@ -84,6 +84,27 @@ void main() {
   });
 
   group('plugin', () {
+    test('a started card outranks the running ones; updates keep the rank', () {
+      // relevanceScore orders the cards on the Lock Screen and picks the
+      // island's card (default 0, a tie keeps the older card).
+      expect(
+        pluginSwift,
+        contains(
+          RegExp(
+            r'Activity\.request\((?:(?!pushType).)*relevanceScore: Date\(\)\.timeIntervalSince1970',
+            dotAll: true,
+          ),
+        ),
+      );
+      expect(pluginSwift, isNot(contains('staleDate: nil)')));
+      expect(
+        'relevanceScore: activity.content.relevanceScore'.allMatches(
+          pluginSwift,
+        ),
+        hasLength(2),
+      );
+    });
+
     test('registers the contract channel and class', () {
       expect(
         pluginSwift,
