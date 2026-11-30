@@ -205,6 +205,66 @@ void main() {
     });
   });
 
+  group('a picture', () {
+    String image(
+      LayoutLength width,
+      LayoutLength height,
+      LayoutFit fit, {
+      String? value,
+    }) => _swift(
+      LayoutImage('Image_1', 'assets/images/car.png', paramKey: value)
+        ..width = width
+        ..height = height
+        ..fit = fit,
+    );
+    const side = LayoutLength.points(24);
+    const fill = LayoutLength.fill();
+
+    test('in a fixed frame is drawn no larger than it', () {
+      expect(
+        image(side, side, LayoutFit.cover),
+        contains(
+          'FFAssetImage(path: "assets/images/car.png", contentMode: .fill, '
+          'width: 24, height: 24)',
+        ),
+      );
+      expect(
+        image(
+          side,
+          const LayoutLength.points(12.5),
+          LayoutFit.fill,
+          value: 'p',
+        ),
+        contains(
+          'FFValueImage(image: images["p"], fallback: "assets/images/car.png", '
+          'contentMode: nil, width: 24, height: 12.5)',
+        ),
+      );
+    });
+
+    test('with one fixed side is drawn no larger than it only when '
+        'contained', () {
+      expect(
+        image(side, fill, LayoutFit.contain),
+        contains('contentMode: .fit, width: 24)'),
+      );
+      expect(
+        image(const LayoutLength.fit(), side, LayoutFit.contain),
+        contains('contentMode: .fit, height: 24)'),
+      );
+      // Cover and stretch fill the free side, which may be larger.
+      for (final fit in [LayoutFit.cover, LayoutFit.fill]) {
+        expect(image(side, fill, fit), isNot(contains(', width: 24')));
+      }
+      expect(
+        image(fill, fill, LayoutFit.contain),
+        contains(
+          'FFAssetImage(path: "assets/images/car.png", contentMode: .fit))',
+        ),
+      );
+    });
+  });
+
   test('a Stages bar is an FFStagesBar reading the current stage', () {
     final swift = swiftLayoutView('V', everyNode());
     expect(

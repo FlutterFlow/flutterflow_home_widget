@@ -34,8 +34,9 @@ const kLiveActivityImageStartWaitSeconds = 2;
 const kLiveActivityImageDownloadTimeoutSeconds = 5;
 
 /// The longest side a stored picture may have, in pixels, so a picture
-/// stays a small keychain item. The extension shrinks it again to what a
-/// card can draw (`kLiveActivityPictureBound`) before drawing it.
+/// stays a small keychain item. The extension shrinks it again to what the
+/// surface and the node draw (`kLiveActivityPictureBounds`, the node's fixed
+/// frame) before drawing it.
 const kLiveActivityImageMaxPixels = 900;
 
 /// The longest side, in pixels, each Image value's picture is stored at: by

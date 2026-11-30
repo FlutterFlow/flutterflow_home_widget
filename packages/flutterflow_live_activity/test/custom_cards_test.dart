@@ -168,28 +168,48 @@ void main() {
       expect(swift, contains('let kFFRouteEncodeTwice = false'));
     });
 
-    test('shrinks every picture to what a card can draw before drawing '
-        'it', () {
+    test('shrinks every picture to the bound of the surface it is on', () {
       // iOS draws a grey placeholder for a picture that is, on either side,
-      // 1.2 times the Lock Screen view (374 x 160 points) or more: a 900x600
-      // asset was refused at 3x. Each side is kept to 343 x 160 points.
+      // 1.2 times its surface's size in pixels or more, and each surface has
+      // its own size. Each surface's view sets its bound.
+      const bounds = {
+        'FFCustomLockScreen': 'FFPictureBound(width: 343, height: 160)',
+        'FFCustomExpanded': 'FFPictureBound(width: 343, height: 160)',
+        'FFCustomCompactLeading': 'FFPictureBound(width: 108, height: 52)',
+        'FFCustomCompactTrailing': 'FFPictureBound(width: 108, height: 52)',
+        'FFCustomMinimal': 'FFPictureBound(width: 48, height: 52)',
+      };
+      for (final MapEntry(key: view, value: bound) in bounds.entries) {
+        expect(
+          _struct(swift, view),
+          contains('.environment(\\.ffPictureBound, $bound)'),
+          reason: view,
+        );
+      }
+      // The limits iOS 26.5 logged at 3x ("Max size exceeded: WxH"): each
+      // bound keeps at least a tenth under its surface's, at any scale.
+      const limits = {
+        LiveActivitySurface.lockScreen: (1346.4, 576.0),
+        LiveActivitySurface.islandExpanded: (1346.4, 576.0),
+        LiveActivitySurface.islandCompactLeading: (457.5, 220.0),
+        LiveActivitySurface.islandCompactTrailing: (457.5, 220.0),
+        LiveActivitySurface.islandMinimal: (202.5, 220.0),
+      };
+      expect(kLiveActivityPictureBounds.keys, LiveActivitySurface.values);
+      for (final MapEntry(key: surface, value: (width, height))
+          in limits.entries) {
+        final bound = kLiveActivityPictureBounds[surface]!;
+        expect(bound.width! * 3, lessThan(width * 0.9), reason: surface.name);
+        expect(bound.height! * 3, lessThan(height * 0.9), reason: surface.name);
+      }
+      // A view no surface sets a bound for gets the Lock Screen's.
       expect(
         swift,
         contains(
-          'let factor = min(1, 343 * scale / max(width, 1), '
-          '160 * scale / max(height, 1))',
+          'static let defaultValue = FFPictureBound(width: 343, height: 160)',
         ),
       );
-      expect(swift, isNot(contains('900 / max(')));
-      // The bundled asset and the picture the app stored both go through it.
-      expect(
-        swift,
-        contains('let small = ffDrawable(image, scale: displayScale)'),
-      );
-      expect(
-        swift,
-        contains(r'image.map({ ffDrawable($0, scale: displayScale) })'),
-      );
+      expect(swift, isNot(contains('longestPixels: 900')));
     });
 
     test('carries the iOS defaults, but no image', () {
