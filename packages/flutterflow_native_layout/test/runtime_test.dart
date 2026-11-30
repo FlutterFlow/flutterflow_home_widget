@@ -137,6 +137,119 @@ void main() {
 
       expect(without(full), without(fitted));
     });
+
+    test('every picture is kept to the bound of the surface it is on', () {
+      // Without a bound of its own, a surface has the host's: a home screen
+      // widget keeps the longest side to 900 pixels.
+      expect(
+        nativeLayoutSwiftBuildingBlocks('Widgets'),
+        contains(
+          'static let defaultValue = FFPictureBound(longestPixels: 900)',
+        ),
+      );
+      final card = nativeLayoutSwiftBuildingBlocks(
+        'Cards',
+        pictures: const SwiftPictureBound.points(width: 343, height: 160.5),
+      );
+      expect(
+        card,
+        contains(
+          'static let defaultValue = FFPictureBound(width: 343, height: 160.5)',
+        ),
+      );
+      // A surface's view sets its own, as an environment value.
+      expect(card, contains('  var ffPictureBound: FFPictureBound {'));
+      expect(
+        const SwiftPictureBound.points(width: 108, height: 52).swift,
+        'FFPictureBound(width: 108, height: 52)',
+      );
+      expect(
+        card,
+        contains(
+          '    1, bound.longestPixels / max(width, height),\n'
+          '    bound.width * fit.scale / width, '
+          'bound.height * fit.scale / height)',
+        ),
+      );
+      // Both image views read it.
+      for (final view in [card, kNativeLayoutSwiftValueImage]) {
+        expect(
+          view,
+          contains(r'@Environment(\.ffPictureBound) private var bound'),
+        );
+      }
+    });
+
+    test('a picture with a fixed frame is kept just large enough to cover '
+        'it', () {
+      final blocks = nativeLayoutSwiftBuildingBlocks('Widgets');
+      // A 24-point node needs 72 pixels at 3x: each fixed side's ratio, the
+      // larger of the two when both are.
+      expect(
+        blocks,
+        contains(
+          '  if let side = fit.width { cover.append(side * fit.scale / width) }\n'
+          '  if let side = fit.height { cover.append(side * fit.scale / height) }\n'
+          '  if let needed = cover.max() { factor = min(factor, needed) }',
+        ),
+      );
+      // Both image views take the frame; a value's fallback keeps it.
+      for (final view in [blocks, kNativeLayoutSwiftValueImage]) {
+        expect(
+          view,
+          contains('  var width: CGFloat? = nil\n  var height: CGFloat? = nil'),
+        );
+      }
+      expect(
+        kNativeLayoutSwiftValueImage,
+        contains(
+          'FFAssetImage(path: path, contentMode: contentMode, '
+          'width: width, height: height)',
+        ),
+      );
+    });
+
+    test('a shrunk picture is cached by picture, scale, bound and frame', () {
+      final blocks = nativeLayoutSwiftBuildingBlocks('Widgets');
+      expect(
+        blocks,
+        contains(
+          'struct FFPictureFit: Hashable {\n'
+          '  let scale: CGFloat\n'
+          '  let bound: FFPictureBound\n'
+          '  let width: CGFloat?\n'
+          '  let height: CGFloat?\n'
+          '}',
+        ),
+      );
+      const fit =
+          '    let fit = FFPictureFit(scale: displayScale, bound: bound, '
+          'width: width, height: height)\n';
+      // An asset by its path.
+      expect(blocks, contains('$fit    let key = Key(path: path, fit: fit)'));
+      // A value's picture by its identity, only ever for that very picture
+      // (a new picture may take a freed one's address), a bounded few.
+      const value = kNativeLayoutSwiftValueImage;
+      expect(
+        value,
+        contains(
+          '$fit    let key = Key(image: ObjectIdentifier(image), fit: fit)',
+        ),
+      );
+      expect(value, contains('    weak var source: UIImage?'));
+      expect(
+        value,
+        contains(
+          'if let shrunk = Self.cache[key], shrunk.source === image '
+          '{ return shrunk.picture }',
+        ),
+      );
+      expect(
+        value,
+        contains('if Self.cache.count >= 16 { Self.cache.removeAll() }'),
+      );
+      expect(value, contains('if let image = image.map({ drawable(\$0) }) {'));
+    });
   });
 
   group('Kotlin', () {

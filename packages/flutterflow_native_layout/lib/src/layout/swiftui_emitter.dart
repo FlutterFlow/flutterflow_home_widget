@@ -679,13 +679,14 @@ class _SwiftEmitter {
     };
     final width = _side(image.width, forced: space.forceWidth);
     final height = _side(image.height, forced: space.forceHeight);
+    final frame = _pictureFrame(image.fit, width, height);
     final picture =
         image.paramKey == null
-            ? 'FFAssetImage(path: ${swiftString(image.assetPath)}, contentMode: $mode)'
+            ? 'FFAssetImage(path: ${swiftString(image.assetPath)}, contentMode: $mode$frame)'
             // The picture the host loaded for the value, else the fallback.
             : 'FFValueImage(image: $kSwiftLayoutImagesProperty[${swiftString(image.paramKey!)}], '
                 'fallback: ${image.assetPath.isEmpty ? 'nil' : swiftString(image.assetPath)}, '
-                'contentMode: $mode)';
+                'contentMode: $mode$frame)';
     // A filling image takes the room it is given, as Flutter's does. An
     // aspect-filled SwiftUI image reports its own, larger size instead, which
     // would grow a Stack around it past the widget; so it is drawn over a
@@ -709,6 +710,23 @@ class _SwiftEmitter {
       buffer.write('.clipped()');
     }
     return buffer.toString();
+  }
+
+  /// The `width:` and `height:` arguments (points) of the frame an image's
+  /// picture is drawn no larger than, so it is kept just large enough to
+  /// cover it (`ffDrawable`); empty when the picture may be drawn as large
+  /// as its surface. Both sides fixed bound any fit. One fixed side bounds
+  /// only a contained picture: a cover or stretched one fills the other,
+  /// free side and may be drawn larger than that side's ratio.
+  String _pictureFrame(LayoutFit fit, LayoutLength width, LayoutLength height) {
+    final w = width.points;
+    final h = height.points;
+    if (w == null && h == null) return '';
+    if ((w == null || h == null) && fit != LayoutFit.contain) return '';
+    return [
+      if (w != null) ', width: ${_num(w)}',
+      if (h != null) ', height: ${_num(h)}',
+    ].join();
   }
 
   String _icon(LayoutIcon icon, _Space space) =>

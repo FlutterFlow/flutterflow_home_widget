@@ -149,15 +149,57 @@ extension EnvironmentValues {
 }
 ''';
 
-/// What layouts are built from: `FFCountdownText`, `FFAssetImage`,
-/// `FFIconText`, `FFRingProgress`, `ffLines`, `FFBarProgress`.
-/// [extensionTarget] is the name of the extension target the code is in.
-/// [countdown] is how `FFCountdownText` is drawn; the views must be written
-/// with the same style. Needs SwiftUI, UIKit and CoreText, and
-/// [kNativeLayoutSwiftNow].
+/// The most a picture may measure on a surface. WidgetKit archives each
+/// surface's view, and draws a grey placeholder instead of any picture that
+/// is, on either side, 1.2 times that surface's size in pixels or more (the
+/// extension logs `Max size exceeded: WxH; using placeholder image`). So
+/// every picture a view draws is first shrunk to the bound of the surface
+/// it is on (`ffDrawable`): the `ffPictureBound` environment value, which a
+/// host with surfaces of different sizes sets on each surface's view
+/// ([swift]).
+class SwiftPictureBound {
+  /// Each side at most [width] by [height] points, at the screen's scale.
+  const SwiftPictureBound.points({
+    required double this.width,
+    required double this.height,
+  }) : longestPixels = null;
+
+  /// The longest side at most [longestPixels] pixels, whatever the screen.
+  const SwiftPictureBound.pixels(int this.longestPixels)
+    : width = null,
+      height = null;
+
+  final double? width;
+  final double? height;
+  final int? longestPixels;
+
+  /// The Swift `FFPictureBound` of this bound, e.g. for
+  /// `.environment(\.ffPictureBound, ...)` on a surface's view.
+  String get swift => switch (longestPixels) {
+    final int longest => 'FFPictureBound(longestPixels: $longest)',
+    null =>
+      'FFPictureBound(width: ${_points(width!)}, '
+          'height: ${_points(height!)})',
+  };
+
+  static String _points(double value) =>
+      value == value.roundToDouble() ? '${value.toInt()}' : '$value';
+}
+
+/// What a home screen widget keeps a picture to: about a megapixel.
+const kSwiftHomeWidgetPictureBound = SwiftPictureBound.pixels(900);
+
+/// What layouts are built from: `ffDrawable`, `FFCountdownText`,
+/// `FFAssetImage`, `FFIconText`, `FFRingProgress`, `ffLines`,
+/// `FFBarProgress`. [extensionTarget] is the name of the extension target
+/// the code is in. [countdown] is how `FFCountdownText` is drawn; the views
+/// must be written with the same style. [pictures] is the most a picture
+/// may measure on a surface whose view does not set its own bound. Needs
+/// SwiftUI, UIKit and CoreText, and [kNativeLayoutSwiftNow].
 String nativeLayoutSwiftBuildingBlocks(
   String extensionTarget, {
   SwiftCountdownStyle countdown = SwiftCountdownStyle.fitted,
+  SwiftPictureBound pictures = kSwiftHomeWidgetPictureBound,
 }) => '''
 /// The containing app's bundle, two levels above
 /// `<App>.app/PlugIns/$extensionTarget.appex`. An extension may read it.
@@ -172,29 +214,28 @@ struct FFAssetImage: View {
   let path: String
   /// .fit, .fill, or nil to stretch.
   let contentMode: ContentMode?
+  /// The node's width and height in points, when the picture is drawn no
+  /// larger than them.
+  var width: CGFloat? = nil
+  var height: CGFloat? = nil
+  @Environment(\\.displayScale) private var displayScale
+  @Environment(\\.ffPictureBound) private var bound
 
-  private static var cache: [String: UIImage] = [:]
+  private struct Key: Hashable {
+    let path: String
+    let fit: FFPictureFit
+  }
+
+  private static var cache: [Key: UIImage] = [:]
 
   private var image: UIImage? {
-    if let cached = Self.cache[path] { return cached }
+    let fit = FFPictureFit(scale: displayScale, bound: bound, width: width, height: height)
+    let key = Key(path: path, fit: fit)
+    if let cached = Self.cache[key] { return cached }
     let url = ffAppBundle.appendingPathComponent("Frameworks/App.framework/flutter_assets/" + path)
     guard let image = UIImage(contentsOfFile: url.path) else { return nil }
-    // WidgetKit refuses an image of more than about a megapixel
-    // (ArchivingError.imageTooLarge) and draws the placeholder instead. The
-    // renderer draws at the screen's scale unless told otherwise, so the
-    // size is in pixels and the scale 1.
-    let longest = max(image.size.width * image.scale, image.size.height * image.scale)
-    let factor = min(1, 900 / max(longest, 1))
-    let size = CGSize(
-      width: (image.size.width * image.scale * factor).rounded(),
-      height: (image.size.height * image.scale * factor).rounded()
-    )
-    let format = UIGraphicsImageRendererFormat()
-    format.scale = 1
-    let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-      image.draw(in: CGRect(origin: .zero, size: size))
-    }
-    Self.cache[path] = small
+    let small = ffDrawable(image, fit)
+    Self.cache[key] = small
     return small
   }
 
@@ -209,6 +250,68 @@ struct FFAssetImage: View {
       Color.clear
     }
   }
+}
+
+/// [image], shrunk to what [fit] draws: never larger than the surface's
+/// bound, as the archiver draws a grey placeholder instead of a picture
+/// that is, on either side, 1.2 times its surface's size in pixels or more;
+/// and, with the node's frame, just large enough to cover it at the
+/// screen's scale (a 24-point node needs 72 pixels at 3x). The renderer
+/// draws at the screen's scale unless told otherwise, so the size is in
+/// pixels and the scale 1.
+func ffDrawable(_ image: UIImage, _ fit: FFPictureFit) -> UIImage {
+  let width = max(image.size.width * image.scale, 1)
+  let height = max(image.size.height * image.scale, 1)
+  let bound = fit.bound
+  var factor = min(
+    1, bound.longestPixels / max(width, height),
+    bound.width * fit.scale / width, bound.height * fit.scale / height)
+  // Each fixed side of the frame, covered: with both, the larger ratio.
+  var cover: [CGFloat] = []
+  if let side = fit.width { cover.append(side * fit.scale / width) }
+  if let side = fit.height { cover.append(side * fit.scale / height) }
+  if let needed = cover.max() { factor = min(factor, needed) }
+  guard factor < 1 else { return image }
+  let size = CGSize(width: max((width * factor).rounded(), 1), height: max((height * factor).rounded(), 1))
+  let format = UIGraphicsImageRendererFormat()
+  format.scale = 1
+  return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+    image.draw(in: CGRect(origin: .zero, size: size))
+  }
+}
+
+/// The most a picture may measure on the surface it is drawn on: each side
+/// at most [width] by [height] points at the screen's scale, and the
+/// longest at most [longestPixels] pixels (infinity: no limit). The
+/// archiver draws a grey placeholder instead of a picture that is, on either
+/// side, 1.2 times its surface's size in pixels or more.
+struct FFPictureBound: Hashable {
+  var width: CGFloat = .infinity
+  var height: CGFloat = .infinity
+  var longestPixels: CGFloat = .infinity
+}
+
+private struct FFPictureBoundKey: EnvironmentKey {
+  static let defaultValue = ${pictures.swift}
+}
+
+extension EnvironmentValues {
+  /// The most a picture may measure on the surface being drawn. A host
+  /// whose surfaces differ sets it on each surface's view.
+  var ffPictureBound: FFPictureBound {
+    get { self[FFPictureBoundKey.self] }
+    set { self[FFPictureBoundKey.self] = newValue }
+  }
+}
+
+/// What a picture is drawn at: the screen's [scale], the surface's [bound],
+/// and the node's [width] and [height] in points when the picture is drawn
+/// no larger than them (nil: as large as the surface lets it).
+struct FFPictureFit: Hashable {
+  let scale: CGFloat
+  let bound: FFPictureBound
+  let width: CGFloat?
+  let height: CGFloat?
 }
 
 /// A Material Icons glyph, from the icon font the app bundles.
@@ -408,11 +511,12 @@ struct FFCountdownText: View {
 
 /// `FFValueImage`: the picture of an Image value, which the host loaded and
 /// handed to the layout's view (`images`, see `swiftLayoutViewInit`), else
-/// its fallback asset, else a neutral block. Needs `FFAssetImage` and
-/// `FFColor`.
+/// its fallback asset, else a neutral block. Needs `ffDrawable`,
+/// `FFAssetImage` and `FFColor`.
 ///
-/// The host hands in a picture small enough to draw: an extension refuses
-/// one of about a megapixel and up, so the app shrinks it before storing.
+/// The host's picture is shrunk like an asset before it is drawn (the
+/// archiver refuses a picture larger than the surface), once per picture,
+/// screen scale, surface bound and frame.
 const kNativeLayoutSwiftValueImage = r'''
 /// The picture of an Image value. [image] is the picture the host loaded
 /// for it; without one the [fallback] asset is drawn, and without that a
@@ -422,16 +526,54 @@ struct FFValueImage: View {
   let fallback: String?
   /// .fit, .fill, or nil to stretch.
   let contentMode: ContentMode?
+  /// The node's width and height in points, when the picture is drawn no
+  /// larger than them.
+  var width: CGFloat? = nil
+  var height: CGFloat? = nil
+
+  @Environment(\.displayScale) private var displayScale
+  @Environment(\.ffPictureBound) private var bound
+
+  private struct Key: Hashable {
+    let image: ObjectIdentifier
+    let fit: FFPictureFit
+  }
+
+  /// A shrunk picture and the picture it came from. A freed picture's
+  /// address may be taken by a new one, so an entry only serves the very
+  /// picture it was made from.
+  private final class Shrunk {
+    weak var source: UIImage?
+    let picture: UIImage
+
+    init(_ source: UIImage, _ picture: UIImage) {
+      self.source = source
+      self.picture = picture
+    }
+  }
+
+  private static var cache: [Key: Shrunk] = [:]
+
+  private func drawable(_ image: UIImage) -> UIImage {
+    let fit = FFPictureFit(scale: displayScale, bound: bound, width: width, height: height)
+    let key = Key(image: ObjectIdentifier(image), fit: fit)
+    if let shrunk = Self.cache[key], shrunk.source === image { return shrunk.picture }
+    let picture = ffDrawable(image, fit)
+    // A card shows a few pictures, on up to five surfaces.
+    if Self.cache.count >= 16 { Self.cache.removeAll() }
+    Self.cache[key] = Shrunk(image, picture)
+    return picture
+  }
 
   var body: some View {
-    if let image = image {
+    if let image = image.map({ drawable($0) }) {
       if let mode = contentMode {
         Image(uiImage: image).resizable().aspectRatio(contentMode: mode)
       } else {
         Image(uiImage: image).resizable()
       }
     } else if let path = fallback {
-      FFAssetImage(path: path, contentMode: contentMode)
+      FFAssetImage(path: path, contentMode: contentMode, width: width, height: height)
     } else {
       FFColor(light: 0xFFE0E3E7, dark: 0xFF2B3238)
     }

@@ -34,6 +34,40 @@ String _swiftMap(Map<String, String> map, String indent) =>
         ? '[:]'
         : '[\n${map.entries.map((e) => '$indent  ${swiftString(e.key)}: ${swiftString(e.value)},').join('\n')}\n$indent]';
 
+/// The most a picture may measure on a card's Lock Screen view, the largest
+/// surface, and on a view no surface sets a bound for.
+const kLiveActivityPictureBound = SwiftPictureBound.points(
+  width: 343,
+  height: 160,
+);
+
+/// The most a picture may measure on each surface of a card, in points at
+/// the screen's scale. The system draws a grey placeholder instead of a
+/// picture that is, on either side, 1.2 times its surface's size in pixels
+/// or more, and the surfaces differ. Measured on an iPhone 17 Pro (iOS 26.5,
+/// 3x), the "Max size exceeded" limits were 1346.4x576 pixels (374 x 160
+/// points) for the Lock Screen and the expanded island, 457.5x220 (127 x 61)
+/// for each compact side and 202.5x220 (56 x 61) for the minimal island.
+/// Each bound is at most about 85% of its limit, which scales with the
+/// screen, so it holds at 2x and 3x; the Lock Screen's also fits a 375-point
+/// phone (about 343 points wide).
+const kLiveActivityPictureBounds = <LiveActivitySurface, SwiftPictureBound>{
+  LiveActivitySurface.lockScreen: kLiveActivityPictureBound,
+  LiveActivitySurface.islandExpanded: kLiveActivityPictureBound,
+  LiveActivitySurface.islandCompactLeading: SwiftPictureBound.points(
+    width: 108,
+    height: 52,
+  ),
+  LiveActivitySurface.islandCompactTrailing: SwiftPictureBound.points(
+    width: 108,
+    height: 52,
+  ),
+  LiveActivitySurface.islandMinimal: SwiftPictureBound.points(
+    width: 48,
+    height: 52,
+  ),
+};
+
 /// The `LiveActivityCards.swift` of [app]: what the emitted views are built
 /// from, each Custom card's views, and the views that pick a card's surface
 /// by its definition key. Only called when the app has a Custom card.
@@ -149,7 +183,8 @@ String liveActivityCardsSwift(LiveActivityApp app) {
   String picker(
     String type,
     String doc,
-    List<String> cases, {
+    List<String> cases,
+    _Surface surface, {
     bool island = true,
   }) => '''
 
@@ -166,7 +201,9 @@ ${cases.join('\n')}
       }
     }
     // Countdowns and timed bars start from the moment the card is drawn.
-    .environment(\\.ffNow, Date())${island ? '\n    .environment(\\.colorScheme, .dark)' : ''}
+    .environment(\\.ffNow, Date())
+    // Each surface refuses pictures larger than it.
+    .environment(\\.ffPictureBound, ${kLiveActivityPictureBounds[surface]!.swift})${island ? '\n    .environment(\\.colorScheme, .dark)' : ''}
   }
 }
 ''';
@@ -243,7 +280,7 @@ $kNativeLayoutSwiftPageUrl
 $kNativeLayoutSwiftValues
 $kNativeLayoutSwiftColor
 $kNativeLayoutSwiftNow
-${nativeLayoutSwiftBuildingBlocks(_target)}${timed ? '\n$kNativeLayoutSwiftTimed' : ''}${valueImages ? '\n$kNativeLayoutSwiftValueImage' : ''}${stages ? '\n$kNativeLayoutSwiftStages' : ''}${images.isEmpty ? '' : '\n$kLiveActivityExtensionImageStoreSwift'}
+${nativeLayoutSwiftBuildingBlocks(_target, pictures: kLiveActivityPictureBound)}${timed ? '\n$kNativeLayoutSwiftTimed' : ''}${valueImages ? '\n$kNativeLayoutSwiftValueImage' : ''}${stages ? '\n$kNativeLayoutSwiftStages' : ''}${images.isEmpty ? '' : '\n$kLiveActivityExtensionImageStoreSwift'}
 // MARK: - Cards
 
 /// The default of each card's values, by definition key: what a value shows
@@ -270,7 +307,7 @@ $imagesProperty  /// The card's accent colour and icon, as the fixed templates r
 $imagesInit    fixed = FFCard(attributes, state)
   }
 }
-${picker('FFCustomLockScreen', '/// The Lock Screen card, and the banner on devices without a Dynamic Island.', lockScreen, island: false)}${picker('FFCustomExpanded', '/// The expanded Dynamic Island, under the sensor row.', expanded)}${picker('FFCustomCompactLeading', '/// The compact island, left of the sensors.', compactLeading)}${picker('FFCustomCompactTrailing', '/// The compact island, right of the sensors.', compactTrailing)}${picker('FFCustomMinimal', '/// The minimal island, when two apps share it.', minimal)}
+${picker('FFCustomLockScreen', '/// The Lock Screen card, and the banner on devices without a Dynamic Island.', lockScreen, _Surface.lockScreen, island: false)}${picker('FFCustomExpanded', '/// The expanded Dynamic Island, under the sensor row.', expanded, _Surface.islandExpanded)}${picker('FFCustomCompactLeading', '/// The compact island, left of the sensors.', compactLeading, _Surface.islandCompactLeading)}${picker('FFCustomCompactTrailing', '/// The compact island, right of the sensors.', compactTrailing, _Surface.islandCompactTrailing)}${picker('FFCustomMinimal', '/// The minimal island, when two apps share it.', minimal, _Surface.islandMinimal)}
 /// The time left until [end], for a compact island that has no layout of
 /// its own. The system redraws it every second.
 struct FFCustomCountdown: View {

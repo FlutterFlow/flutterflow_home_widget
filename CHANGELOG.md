@@ -19,6 +19,22 @@
   expanded layout taller than 110 (up to 122) passed validation in 0.3.0 and
   now fails as taller than its surface. The width only sizes fill and fit
   images.
+- `flutterflow_live_activity`: a Custom card's picture no longer shows as a
+  grey box when it is large. iOS draws a placeholder instead of any picture
+  that is, on either side, 1.2 times its surface's view in pixels or more,
+  and each surface has its own limit. Every picture a card draws (a bundled
+  asset or the one the app stores for an Image value) is now shrunk first:
+  to its surface's bound (343 x 160 points on the Lock Screen and the
+  expanded island, 108 x 52 on each compact side, 48 x 52 on the minimal
+  island, at the screen's scale), and, when its node has a fixed size, to
+  just what covers that size (a 24-point image needs 72 pixels at 3x).
+  `nativeLayoutSwiftBuildingBlocks` takes a `pictures:` bound
+  (`SwiftPictureBound`) for views that set none, and a surface's view sets
+  its own with the `ffPictureBound` environment value.
+- Home screen widgets keep the 900 px longest side as their bound, but an
+  image node with a fixed size now has its picture shrunk to just what
+  covers that size, as on a card (a 40-point image gets 120 pixels at 3x).
+  Images without a fixed size are drawn as before.
 
 ## 0.3.0
 
